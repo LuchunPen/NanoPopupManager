@@ -1,0 +1,26 @@
+{
+  "name": "com.nano3.popups",
+  "version": "1.0.0",
+  "displayName": "Nano3 Popups",
+  "description": "A priority-queued popup manager for Unity uGUI. One active popup at a time, priority + FIFO queueing, per-popup duplicate policy, pluggable animation module, and a scriptable popup catalog.",
+  "unity": "2021.3",
+  "keywords": [
+    "ui",
+    "popup",
+    "dialog",
+    "modal",
+    "queue",
+    "ugui"
+  ],
+  "author": {
+    "name": "Nano3"
+  },
+  "license": "MIT",
+  "samples": [
+    {
+      "displayName": "Basic Popups",
+      "description": "A sample scene with a popup controller, a catalog, and example popups (Rate Us, Continue, Level Complete).",
+      "path": "Samples~/BasicPopups"
+    }
+  ]
+}
