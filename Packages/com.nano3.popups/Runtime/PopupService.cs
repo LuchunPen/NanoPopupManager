@@ -23,6 +23,7 @@ namespace Nano3.UI
         private readonly Dictionary<PopupId, PopupCatalog.Entry> _lookup = new();
 
         private PopupView _current;
+        private bool _lookupBuilt;
 
         // --- public state -----------------------------------------------
 
@@ -43,15 +44,23 @@ namespace Nano3.UI
 
         private void Awake()
         {
-            if (_catalog != null)
+            BuildLookup();
+            if (_root == null)
             {
-                foreach (PopupCatalog.Entry entry in _catalog.Entries)
-                {
-                    if (!_lookup.TryAdd(entry.Id, entry))
-                    {
-                        Debug.LogError($"{nameof(PopupCatalog)}: duplicate PopupId '{entry.Id}' — ignoring the extra entry.", this);
-                    }
-                }
+                Debug.LogWarning($"{nameof(PopupService)} on '{name}': no popup root (_root) assigned — " +
+                                 "popups will be instantiated without a parent and may render in the wrong order.", this);
+            }
+        }
+
+        private void OnDestroy()
+        {
+            // Tear down cleanly: drop the queue and destroy the active popup so a survivor
+            // (e.g. a popup parented under a canvas that outlives this service) can't dangle.
+            _queue.Clear();
+            if (_current != null)
+            {
+                Destroy(_current.gameObject);
+                _current = null;
             }
         }
 
@@ -66,7 +75,10 @@ namespace Nano3.UI
 
         // --- public API -------------------------------------------------
 
-        /// <summary>Enqueues a fully-formed request. Actual showing happens in the next LateUpdate.</summary>
+        /// <summary>
+        /// Enqueues a fully-formed request. Actual showing happens in the next LateUpdate.
+        /// Throws if the id is not registered in the catalog (missing entry or unassigned prefab).
+        /// </summary>
         public void Show(PopupRequest request)
         {
             if (request == null)
@@ -128,18 +140,18 @@ namespace Nano3.UI
             if (_current != null) { return; }  // strictly one active popup
             if (_queue.Count == 0) { return; }
 
-            _current = Open(_queue.Dequeue());
+            Open(_queue.Dequeue());
         }
 
-        private PopupView Open(PopupRequest request)
+        private void Open(PopupRequest request)
         {
             PopupCatalog.Entry entry = Resolve(request.Id);
 
             PopupView view = Instantiate(entry.Prefab, _root, false); // keep the prefab's local transform
+            _current = view; // set BEFORE any synchronous callback (instant animator, self-close) can observe it
             view.Bind(request);
             view.CloseRequested += OnCloseRequested;
             view.Present(() => SafeInvoke(request.OnShowed));
-            return view;
 
             // Local handler captures this request so it can fire OnClosed for the right showing.
             void OnCloseRequested(PopupView v)
@@ -161,13 +173,40 @@ namespace Nano3.UI
             return (_current != null && _current.Id == id) || _queue.Contains(id);
         }
 
+        private void BuildLookup()
+        {
+            if (_lookupBuilt) { return; }
+            _lookupBuilt = true;
+
+            if (_catalog == null)
+            {
+                Debug.LogError($"{nameof(PopupService)} on '{name}': no PopupCatalog assigned — no popup can be shown.", this);
+                return;
+            }
+
+            foreach (PopupCatalog.Entry entry in _catalog.Entries)
+            {
+                if (entry.Prefab == null)
+                {
+                    Debug.LogError($"{nameof(PopupCatalog)}: entry '{entry.Id}' has no prefab — skipped.", this);
+                    continue;
+                }
+                if (!_lookup.TryAdd(entry.Id, entry))
+                {
+                    Debug.LogError($"{nameof(PopupCatalog)}: duplicate PopupId '{entry.Id}' — ignoring the extra entry.", this);
+                }
+            }
+        }
+
         private PopupCatalog.Entry Resolve(PopupId id)
         {
+            BuildLookup(); // idempotent — also covers Show() called before Awake()
             if (_lookup.TryGetValue(id, out PopupCatalog.Entry entry))
             {
                 return entry;
             }
-            throw new InvalidOperationException($"Popup '{id}' is not registered in the catalog.");
+            throw new InvalidOperationException(
+                $"Popup '{id}' is not registered in the catalog (missing entry, unassigned prefab, or no catalog assigned).");
         }
 
         // User callbacks must never break the dispatcher — log and swallow instead.
