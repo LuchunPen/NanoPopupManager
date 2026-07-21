@@ -23,6 +23,7 @@ namespace Nano3.UI
         private readonly Dictionary<PopupId, PopupCatalog.Entry> _lookup = new();
 
         private PopupView _current;
+        private PopupId _openingId = PopupId.None; // set only during Open()'s Instantiate window, before _current
         private bool _lookupBuilt;
 
         // --- public state -----------------------------------------------
@@ -36,8 +37,8 @@ namespace Nano3.UI
         /// <summary>Number of popups waiting in the queue (does not include the one currently showing).</summary>
         public int QueuedCount => _queue.Count;
 
-        /// <summary>Read-only view of the queued requests, head-first (the next to show is index 0).</summary>
-        public IReadOnlyList<PopupRequest> QueuedRequests => _queue.Items;
+        /// <summary>A fresh snapshot of the queued requests, head-first (the next to show is index 0). Safe to iterate.</summary>
+        public IReadOnlyList<PopupRequest> QueuedRequests => _queue.Snapshot();
 
         /// <summary>True if any popup is currently showing OR waiting in the queue.</summary>
         public bool IsAnyPopupActive => _current != null || _queue.Count > 0;
@@ -56,6 +57,7 @@ namespace Nano3.UI
         {
             // Tear down cleanly: drop the queue and destroy the active popup so a survivor
             // (e.g. a popup parented under a canvas that outlives this service) can't dangle.
+            // The active popup is destroyed silently — its OnClosed does NOT fire (same as ClearQueue).
             _queue.Clear();
             if (_current != null)
             {
@@ -77,16 +79,22 @@ namespace Nano3.UI
 
         /// <summary>
         /// Enqueues a fully-formed request. Actual showing happens in the next LateUpdate.
-        /// Throws if the id is not registered in the catalog (missing entry or unassigned prefab).
+        /// If the request is null or its id is not registered (missing entry / unassigned prefab),
+        /// it is logged and ignored — never throws.
         /// </summary>
         public void Show(PopupRequest request)
         {
             if (request == null)
             {
-                throw new ArgumentNullException(nameof(request));
+                Debug.LogError($"{nameof(PopupService)} on '{name}': Show called with a null request — ignored.", this);
+                return;
             }
 
-            PopupCatalog.Entry entry = Resolve(request.Id);
+            if (!TryResolve(request.Id, out PopupCatalog.Entry entry))
+            {
+                return; // already logged
+            }
+
             if (entry.DuplicatePolicy == PopupDuplicatePolicy.Unique && IsPendingOrShowing(request.Id))
             {
                 return; // an instance is already queued or showing — drop this duplicate
@@ -99,7 +107,11 @@ namespace Nano3.UI
         public void Show(PopupId id, object payload = null,
                          Action onShowed = null, Action onClosed = null, int? priority = null)
         {
-            PopupCatalog.Entry entry = Resolve(id);
+            if (!TryResolve(id, out PopupCatalog.Entry entry))
+            {
+                return; // already logged
+            }
+
             Show(new PopupRequest
             {
                 Id = id,
@@ -133,6 +145,27 @@ namespace Nano3.UI
             _queue.Clear();
         }
 
+        /// <summary>
+        /// Gets the first queued (not-yet-shown) request of this popup so you can inspect or tweak it
+        /// — e.g. refresh its Payload before it is shown. Returns false if none is queued.
+        /// Only affects the queue: a popup already on screen is bound and won't change.
+        /// Changing Priority on the returned request does not re-sort the queue.
+        /// </summary>
+        public bool TryGetQueued(PopupId id, out PopupRequest request)
+        {
+            return _queue.TryGet(id, out request);
+        }
+
+        /// <summary>
+        /// Removes every queued (not-yet-shown) request of this popup — e.g. when the reason to
+        /// show it no longer holds. Does not touch the popup currently on screen (use CloseCurrent
+        /// for that) and fires no callbacks. Returns how many requests were removed.
+        /// </summary>
+        public int RemoveQueued(PopupId id)
+        {
+            return _queue.Remove(id);
+        }
+
         // --- dispatch ---------------------------------------------------
 
         private void TryShowNext()
@@ -145,10 +178,15 @@ namespace Nano3.UI
 
         private void Open(PopupRequest request)
         {
-            PopupCatalog.Entry entry = Resolve(request.Id);
+            if (!TryResolve(request.Id, out PopupCatalog.Entry entry))
+            {
+                return; // already logged; request dropped (was validated at Show, so this shouldn't happen)
+            }
 
+            _openingId = request.Id; // covers the Instantiate window: the prefab's Awake could re-enter Show()
             PopupView view = Instantiate(entry.Prefab, _root, false); // keep the prefab's local transform
             _current = view; // set BEFORE any synchronous callback (instant animator, self-close) can observe it
+            _openingId = PopupId.None;
             view.Bind(request);
             view.CloseRequested += OnCloseRequested;
             view.Present(() => SafeInvoke(request.OnShowed));
@@ -170,6 +208,7 @@ namespace Nano3.UI
 
         private bool IsPendingOrShowing(PopupId id)
         {
+            if (_openingId == id) { return true; }  // being instantiated right now, before _current is set
             return (_current != null && _current.Id == id) || _queue.Contains(id);
         }
 
@@ -198,15 +237,16 @@ namespace Nano3.UI
             }
         }
 
-        private PopupCatalog.Entry Resolve(PopupId id)
+        private bool TryResolve(PopupId id, out PopupCatalog.Entry entry)
         {
             BuildLookup(); // idempotent — also covers Show() called before Awake()
-            if (_lookup.TryGetValue(id, out PopupCatalog.Entry entry))
+            if (_lookup.TryGetValue(id, out entry))
             {
-                return entry;
+                return true;
             }
-            throw new InvalidOperationException(
-                $"Popup '{id}' is not registered in the catalog (missing entry, unassigned prefab, or no catalog assigned).");
+            Debug.LogError($"{nameof(PopupService)} on '{name}': popup '{id}' is not registered in the catalog " +
+                           "(missing entry, unassigned prefab, or no catalog assigned) — ignored.", this);
+            return false;
         }
 
         // User callbacks must never break the dispatcher — log and swallow instead.

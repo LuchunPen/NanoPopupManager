@@ -80,5 +80,73 @@ namespace Nano3.UI.Tests
             queue.Dequeue();
             Assert.AreEqual(1, queue.Count);
         }
+
+        [Test]
+        public void TryGet_ReturnsHeadMostRequestOfId()
+        {
+            PopupQueue queue = new();
+            queue.Enqueue(Req(PopupId.RateUs, (int)PopupPriority.Low));
+            queue.Enqueue(Req(PopupId.RateUs, (int)PopupPriority.High));
+
+            // TryGet scans head-first, so it returns the one that would be shown next.
+            Assert.IsTrue(queue.TryGet(PopupId.RateUs, out PopupRequest found));
+            Assert.AreEqual(PopupPriority.High, (PopupPriority)found.Priority);
+        }
+
+        [Test]
+        public void TryGet_ReturnsFalseWhenAbsent()
+        {
+            PopupQueue queue = new();
+            queue.Enqueue(Req(PopupId.RateUs, (int)PopupPriority.Normal));
+
+            Assert.IsFalse(queue.TryGet(PopupId.LevelComplete, out PopupRequest found));
+            Assert.IsNull(found);
+        }
+
+        [Test]
+        public void TryGet_ReturnsLiveRequestSoPayloadCanBeUpdated()
+        {
+            PopupQueue queue = new();
+            queue.Enqueue(new PopupRequest { Id = PopupId.RateUs, Priority = 0, Payload = "old" });
+
+            Assert.IsTrue(queue.TryGet(PopupId.RateUs, out PopupRequest found));
+            found.Payload = "new"; // updating the queued request must reach the popup when it is shown
+
+            Assert.AreEqual("new", queue.Dequeue().Payload);
+        }
+
+        [Test]
+        public void Remove_RemovesAllOfIdAndReturnsCount()
+        {
+            PopupQueue queue = new();
+            queue.Enqueue(Req(PopupId.RateUs, (int)PopupPriority.Normal));
+            queue.Enqueue(Req(PopupId.RateUs, (int)PopupPriority.Normal));
+
+            Assert.AreEqual(2, queue.Remove(PopupId.RateUs));
+            Assert.AreEqual(0, queue.Count);
+            Assert.IsFalse(queue.Contains(PopupId.RateUs));
+        }
+
+        [Test]
+        public void Remove_LeavesOtherIdsIntact()
+        {
+            PopupQueue queue = new();
+            queue.Enqueue(Req(PopupId.RateUs, (int)PopupPriority.Normal));
+            queue.Enqueue(Req(PopupId.LevelComplete, (int)PopupPriority.Normal));
+
+            Assert.AreEqual(1, queue.Remove(PopupId.RateUs));
+            Assert.AreEqual(1, queue.Count);
+            Assert.AreEqual(PopupId.LevelComplete, queue.Dequeue().Id);
+        }
+
+        [Test]
+        public void Remove_ReturnsZeroWhenAbsent()
+        {
+            PopupQueue queue = new();
+            queue.Enqueue(Req(PopupId.RateUs, (int)PopupPriority.Normal));
+
+            Assert.AreEqual(0, queue.Remove(PopupId.LevelComplete));
+            Assert.AreEqual(1, queue.Count);
+        }
     }
 }

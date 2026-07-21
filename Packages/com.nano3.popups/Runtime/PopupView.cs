@@ -13,10 +13,14 @@ namespace Nano3.UI
     ///
     /// The <see cref="PopupService"/> drives the lifecycle:
     /// Bind → Present → (user interacts) → Close → Dismiss → destroy.
+    /// A small state machine guards the transitions so closing mid-show can't fire a
+    /// stale <c>OnShowed</c> and Present/Dismiss can't run twice.
     /// Concrete popups override the OnXxx hooks; they never talk to the service directly.
     /// </summary>
     public abstract class PopupView : MonoBehaviour
     {
+        private enum State { Idle, Presenting, Shown, Dismissing, Closed }
+
         /// <summary>Raised when the popup asks to be closed (e.g. a Close/OK button). The service listens.</summary>
         public event Action<PopupView> CloseRequested;
 
@@ -24,7 +28,7 @@ namespace Nano3.UI
                  "sub-popups keep their own animators. Leave empty for instant show/hide.")]
         [SerializeField] private PopupAnimator _animator;
 
-        private bool _closing;
+        private State _state = State.Idle;
 
         public PopupId Id { get; private set; }
         public object Payload { get; private set; }
@@ -44,28 +48,51 @@ namespace Nano3.UI
         /// <summary>Activates and plays the show transition; <paramref name="onShown"/> fires after it completes.</summary>
         internal void Present(Action onShown)
         {
+            if (_state != State.Idle) { return; } // guard against a second Present
+            _state = State.Presenting;
+
             gameObject.SetActive(true);
             OnPresent();
+
             if (_animator != null)
             {
-                _animator.PlayShow(onShown);
+                _animator.PlayShow(OnShowComplete);
             }
             else
             {
-                onShown?.Invoke(); // no animation module -> instant
+                OnShowComplete(); // no animation module -> instant
+            }
+
+            void OnShowComplete()
+            {
+                // Swallow a late show-complete if the popup was already asked to close mid-animation,
+                // so OnShowed never fires for a popup that is already dismissing.
+                if (_state != State.Presenting) { return; }
+                _state = State.Shown;
+                onShown?.Invoke();
             }
         }
 
         /// <summary>Plays the hide transition; <paramref name="onHidden"/> fires after it completes.</summary>
         internal void Dismiss(Action onHidden)
         {
+            if (_state == State.Dismissing || _state == State.Closed) { return; } // guard against a second Dismiss
+            _state = State.Dismissing;
+
             OnDismiss();
+
             if (_animator != null)
             {
-                _animator.PlayHide(onHidden);
+                _animator.PlayHide(OnHideComplete);
             }
             else
             {
+                OnHideComplete();
+            }
+
+            void OnHideComplete()
+            {
+                _state = State.Closed;
                 onHidden?.Invoke();
             }
         }
@@ -75,8 +102,7 @@ namespace Nano3.UI
         /// <summary>Wire your Close/OK/Cancel buttons to this. Requests the service to dismiss the popup.</summary>
         public void Close()
         {
-            if (_closing) { return; } // guard against double-close during the hide transition
-            _closing = true;
+            if (_state == State.Dismissing || _state == State.Closed) { return; } // already closing/closed
             CloseRequested?.Invoke(this);
         }
 
