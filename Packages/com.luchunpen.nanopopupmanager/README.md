@@ -1,4 +1,4 @@
-# Nano3 Popups
+# NanoPopupManager
 
 A small, dependency-free popup manager for Unity uGUI.
 
@@ -14,7 +14,7 @@ A small, dependency-free popup manager for Unity uGUI.
 Unity Package Manager → **Add package from git URL…**:
 
 ```
-https://github.com/<user>/<repo>.git?path=Packages/com.nano3.popups
+https://github.com/LuchunPen/NanoPopupManager.git?path=Packages/com.luchunpen.nanopopupmanager
 ```
 
 If you publish the package folder as the repository root, drop the `?path=` suffix.
@@ -102,7 +102,7 @@ public class MyPopupAnimator : PopupAnimator
 
 A **Basic Popups** sample ships with the package: a scene, a popup controller, a catalog,
 and example popups. Import it from the Package Manager → select the package → **Samples → Import**.
-It copies into `Assets/Samples/Nano3 Popups/<version>/Basic Popups`.
+It copies into `Assets/Samples/NanoPopupManager/<version>/Basic Popups`.
 
 ## Tests
 

@@ -1,7 +1,7 @@
 {
-  "name": "com.nano3.popups",
+  "name": "com.luchunpen.nanopopupmanager",
   "version": "1.0.0",
-  "displayName": "Nano3 Popups",
+  "displayName": "NanoPopupManager",
   "description": "A priority-queued popup manager for Unity uGUI. One active popup at a time, priority + FIFO queueing, per-popup duplicate policy, pluggable animation module, and a scriptable popup catalog.",
   "unity": "2021.3",
   "keywords": [
@@ -13,9 +13,13 @@
     "ugui"
   ],
   "author": {
-    "name": "Nano3"
+    "name": "Luchunpen"
   },
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/LuchunPen/NanoPopupManager.git"
+  },
   "samples": [
     {
       "displayName": "Basic Popups",

@@ -17,8 +17,8 @@
       },
       "hash": "c14de1e6dc01ab42d2bb358730cff954bce0ce6b"
     },
-    "com.nano3.popups": {
-      "version": "file:com.nano3.popups",
+    "com.luchunpen.nanopopupmanager": {
+      "version": "file:com.luchunpen.nanopopupmanager",
       "depth": 0,
       "source": "embedded",
       "dependencies": {}

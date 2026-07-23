@@ -1,4 +1,4 @@
-# Nano Popup Manager
+# NanoPopupManager
 
 A small, dependency-free **priority-queued popup manager** for Unity uGUI.
 
@@ -12,16 +12,16 @@ A small, dependency-free **priority-queued popup manager** for Unity uGUI.
 Unity Package Manager → **Add package from git URL…**:
 
 ```
-https://github.com/LuchunPen/NanoPopupManager.git?path=Packages/com.nano3.popups
+https://github.com/LuchunPen/NanoPopupManager.git?path=Packages/com.luchunpen.nanopopupmanager
 ```
 
 Pin a version by tag: append `#1.0.0`. Requires Unity **2021.3+**.
 
 ## Docs
 
-Full usage, setup and API: [`Packages/com.nano3.popups/README.md`](Packages/com.nano3.popups/README.md).
+Full usage, setup and API: [`Packages/com.luchunpen.nanopopupmanager/README.md`](Packages/com.luchunpen.nanopopupmanager/README.md).
 A ready-to-import **Basic Popups** sample ships with the package (Package Manager → Samples).
 
 ## License
 
-MIT — see [LICENSE.md](Packages/com.nano3.popups/LICENSE.md).
+MIT — see [LICENSE.md](Packages/com.luchunpen.nanopopupmanager/LICENSE.md).
